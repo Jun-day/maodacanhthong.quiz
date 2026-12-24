@@ -108,6 +108,12 @@ function loadState(){
 }
 function persist(){try{localStorage.setItem(STORE_KEY,JSON.stringify(state))}catch{}}
 function setById(id){return SETS.find(set=>set.id===id);}
+window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments);};
+function trackEvent(name,properties={}){
+  if(!name)return;
+  const data=Object.fromEntries(Object.entries(properties).filter(([,v])=>['string','number','boolean'].includes(typeof v)||v===null).map(([k,v])=>[String(k).slice(0,255),typeof v==='string'?v.slice(0,255):v]));
+  window.va('event',{name:String(name).slice(0,255),data});
+}
 function currentQuizState(){return practiceSession??state[activeId];}
 function awardMeme(set,s){
   if(s.phase==='wrong'){s.memeId='wrong';return;}
@@ -149,6 +155,7 @@ function renderHome(){
 }
 function openSet(id){
   const set=setById(id);if(!set)return;
+  trackEvent('Quiz Set Opened',{set:set.id,title:set.title});
   activeId=id;practiceSession=null;const s=state[id];if(s.phase==='done')restart(id);else{s.started=true;persist();renderQuiz();window.scrollTo(0,0);}
 }
 function restart(id){
@@ -156,6 +163,7 @@ function restart(id){
 }
 function openPractice(id,index){
   const set=setById(id);if(!set||!Number.isInteger(index)||index<0||index>=set.questions.length)return;
+  trackEvent('Quiz Question Practiced',{set:set.id,question:set.questions[index].id});
   activeId=id;practiceSession={index,selected:null,phase:'question',memeId:null};renderQuiz();window.scrollTo(0,0);
 }
 function renderQuiz(){
@@ -190,12 +198,13 @@ function selectOption(index){
   document.getElementById('check').disabled=false;
 }
 function checkAnswer(){
-  const s=currentQuizState();if(!s||s.phase!=='question'||s.selected===null)return;
+  const set=setById(activeId),s=currentQuizState();if(!set||!s||s.phase!=='question'||s.selected===null)return;
   s.phase=s.selected===0?'correct':'wrong';
   if(!practiceSession){
     if(s.phase==='correct')s.best=Math.max(s.best,s.index+1);else s.failures++;
   }
-  awardMeme(setById(activeId),s);persist();
+  trackEvent('Quiz Answer Checked',{set:set.id,question:set.questions[s.index].id,result:s.phase,mode:practiceSession?'practice':'set'});
+  awardMeme(set,s);persist();
   renderQuiz();document.getElementById('feedback')?.scrollIntoView({block:matchMedia('(max-width:640px)').matches?'start':'nearest',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});document.getElementById('advance')?.focus({preventScroll:true});
 }
 function advance(){
@@ -204,7 +213,7 @@ function advance(){
   if(s.phase!=='correct')return;
   if(s.index===set.questions.length-1){
     if(practiceSession){openReview(set.id);return;}
-    s.phase='done';s.passes++;s.best=set.questions.length;s.memeId=null;persist();renderSuccess(set);window.scrollTo(0,0);return;
+    s.phase='done';s.passes++;s.best=set.questions.length;s.memeId=null;persist();trackEvent('Quiz Set Completed',{set:set.id,failures:s.failures,passes:s.passes});renderSuccess(set);window.scrollTo(0,0);return;
   }
   s.index++;s.selected=null;s.phase='question';s.memeId=null;if(!practiceSession)persist();renderQuiz();window.scrollTo(0,0);
 }
@@ -247,5 +256,6 @@ document.addEventListener('keydown',event=>{
 });
 renderHome();
 </script>
+<script defer src="https://cdn.vercel-insights.com/v1/script.js"></script>
 </body>
 </html>
