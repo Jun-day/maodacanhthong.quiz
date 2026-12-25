@@ -61,9 +61,18 @@
   .music-dock{position:fixed;right:20px;bottom:20px;width:340px;max-width:calc(100vw - 24px);z-index:6;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:0 12px 36px rgba(23,49,57,.16);padding:12px;display:flex;flex-direction:column;gap:9px}
   .music-dock[hidden]{display:none}
   .music-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
-  .music-head strong{font-size:.92rem;color:var(--blue-dark)}
+  .music-title{display:inline-flex;align-items:center;gap:8px}
+  .music-title strong{font-size:.92rem;color:var(--blue-dark)}
+  .music-head-actions{display:flex;align-items:center;gap:6px}
+  .music-stop{background:#fff;border:1px solid var(--line);border-radius:8px;padding:0 10px;height:32px;font-size:.78rem;font-weight:650;color:var(--muted)}
+  .music-stop:hover{color:var(--red);border-color:#d1837a;background:var(--red-bg)}
   .music-close{background:transparent;border:1px solid var(--line);border-radius:8px;width:32px;height:32px;font-size:1.15rem;line-height:1;color:var(--ink)}
-  .music-dock iframe{width:100%;height:152px;border:0;border-radius:12px;background:#121212}
+  .music-disc{display:inline-block;width:16px;height:16px;border-radius:50%;flex:0 0 16px;position:relative;background:conic-gradient(#1f3b48 0 90deg,#59899c 90deg 180deg,#1f3b48 180deg 270deg,#59899c 270deg);border:1px solid #ffffff55;box-shadow:inset 0 0 0 2px #0f252e44}
+  .music-disc::after{content:'';position:absolute;inset:5px;border-radius:50%;background:#d8eadf}
+  @keyframes disc-spin{to{transform:rotate(360deg)}}
+  #music-toggle.is-playing{border-color:#9bd2b3;background:#ffffff1c}
+  #music-toggle.is-playing .music-disc,.music-dock.is-playing .music-disc{animation:disc-spin 2.2s linear infinite}
+  .music-dock iframe,#music-frame iframe{width:100%;height:152px;border:0;border-radius:12px;background:#121212;display:block}
   .music-form{display:flex;gap:6px}
   .music-form input{flex:1;min-width:0;border:1px solid var(--line);border-radius:9px;padding:7px 10px;font-size:.84rem;min-height:38px;color:var(--ink);background:#fff}
   .music-form .btn{min-height:38px;padding:7px 12px;font-size:.84rem}
@@ -75,9 +84,9 @@
 </style>
 </head>
 <body>
-<header class="header"><div class="header-inner"><a class="brand" href="#home" id="brand"><span class="brand-mark" aria-hidden="true">M</span><span>Marketing căn bản<small>Phenikaa · Ôn cuối kỳ</small></span></a><div class="header-actions"><button class="btn" id="music-toggle" type="button" aria-pressed="false" aria-controls="music-dock">Nhạc học bài</button><button class="btn" id="sound-toggle" type="button" aria-pressed="true" title="Bật/tắt âm thanh">Âm thanh: Bật</button><button class="btn" id="home-button">Tổng quan</button></div></div></header>
+<header class="header"><div class="header-inner"><a class="brand" href="#home" id="brand"><span class="brand-mark" aria-hidden="true">M</span><span>Marketing căn bản<small>Phenikaa · Ôn cuối kỳ</small></span></a><div class="header-actions"><button class="btn" id="music-toggle" type="button" aria-pressed="false" aria-controls="music-dock"><span class="music-disc" aria-hidden="true"></span><span>Nhạc học bài</span></button><button class="btn" id="home-button">Tổng quan</button></div></div></header>
 <main class="container" id="app" aria-live="polite"></main>
-<aside class="music-dock" id="music-dock" aria-label="Nhạc học bài" hidden><div class="music-head"><strong>Nhạc học bài</strong><button class="music-close" id="music-close" type="button" aria-label="Thu gọn khung nhạc">×</button></div><iframe id="music-frame" title="Trình phát nhạc học bài" loading="lazy" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe><form class="music-form" id="music-form"><input id="music-input" type="url" placeholder="Dán link Spotify (bài hát/playlist)" aria-label="Link Spotify"><button class="btn" type="submit">Đổi</button></form><p class="music-note" id="music-note">Hỗ trợ link open.spotify.com/playlist, album, track</p></aside>
+<aside class="music-dock" id="music-dock" aria-label="Nhạc học bài" hidden><div class="music-head"><span class="music-title"><span class="music-disc" aria-hidden="true"></span><strong>Nhạc học bài</strong></span><div class="music-head-actions"><button class="music-stop" id="music-stop" type="button" title="Dừng hẳn nhạc">Tắt</button><button class="music-close" id="music-close" type="button" aria-label="Thu gọn khung nhạc">×</button></div></div><div id="music-frame"></div><form class="music-form" id="music-form"><input id="music-input" type="url" placeholder="Dán link Spotify (bài hát/playlist)" aria-label="Link Spotify"><button class="btn" type="submit">Đổi</button></form><p class="music-note" id="music-note">Hỗ trợ link open.spotify.com/playlist, album, track</p></aside>
 <dialog id="review-dialog" aria-labelledby="review-title"><div class="dialog-inner"><div class="dialog-head"><div><h2 id="review-title">Toàn bộ câu hỏi</h2><p id="review-subtitle"></p></div><button class="close" type="button" id="review-close" aria-label="Đóng danh sách">×</button></div><div class="filters"><input id="review-search" type="search" placeholder="Tìm câu hỏi" aria-label="Tìm câu hỏi hoặc chủ đề"><select id="review-chapter" aria-label="Lọc theo chương"></select></div><div class="review-results" id="review-results"></div></div></dialog>
 <script>
 'use strict';
@@ -297,16 +306,8 @@ document.addEventListener('keydown',event=>{
   if(s.phase==='question'&&/^[1-4]$/.test(event.key)){event.preventDefault();selectOption(optionOrder(set.questions[s.index])[Number(event.key)-1]);}
   if(event.key==='Enter'){event.preventDefault();if(s.phase==='question')checkAnswer();else advance();}
 });
-const SOUND_KEY='marketing-can-ban-sound-v1';
-let soundOn=(()=>{try{return localStorage.getItem(SOUND_KEY)!=='off';}catch{return true;}})();
 let audioCtx=null;
-function updateSoundButton(){
-  const btn=document.getElementById('sound-toggle');if(!btn)return;
-  btn.setAttribute('aria-pressed',String(soundOn));
-  btn.textContent=soundOn?'Âm thanh: Bật':'Âm thanh: Tắt';
-}
 function playTone(freq,start,dur,type='sine',vol=0.32){
-  if(!soundOn)return;
   const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return;
   try{
     if(!audioCtx)audioCtx=new Ctx();
@@ -334,29 +335,69 @@ function launchConfetti(){
     if(++frame<95&&parts.some(p=>p.y<c.height+20))requestAnimationFrame(tick);else c.remove();
   })();
 }
-updateSoundButton();
-document.getElementById('sound-toggle').addEventListener('click',()=>{soundOn=!soundOn;try{localStorage.setItem(SOUND_KEY,soundOn?'on':'off');}catch{}updateSoundButton();if(soundOn)playSound('correct');});
 const MUSIC_KEY='marketing-can-ban-music-v1',DEFAULT_MUSIC='https://open.spotify.com/playlist/37i9dQZF1DX8Uebhn9wzrS';
 const musicDock=document.getElementById('music-dock'),musicFrame=document.getElementById('music-frame'),musicToggle=document.getElementById('music-toggle'),musicInput=document.getElementById('music-input'),musicNote=document.getElementById('music-note');
 let musicUrl=(()=>{try{return localStorage.getItem(MUSIC_KEY)||DEFAULT_MUSIC;}catch{return DEFAULT_MUSIC;}})();
-function parseSpotifyEmbed(raw){
+let spotifyApi=null,musicController=null,spotifyApiRequested=false,musicInitialized=false;
+function parseSpotifyRef(raw){
   const text=String(raw||'').trim();
   const web=text.match(/open\.spotify\.com\/(?:intl-[a-z-]+\/)?(track|album|playlist|episode|show)\/([a-zA-Z0-9]+)/i);
   const uri=text.match(/^spotify:(track|album|playlist|episode|show):([a-zA-Z0-9]+)$/i);
   const m=web||uri;if(!m)return null;
-  return `https://open.spotify.com/embed/${m[1].toLowerCase()}/${m[2]}?utm_source=generator&theme=0`;
+  const type=m[1].toLowerCase(),id=m[2];
+  return{uri:`spotify:${type}:${id}`,embed:`https://open.spotify.com/embed/${type}/${id}?utm_source=generator&theme=0`};
+}
+function parseSpotifyEmbed(raw){return parseSpotifyRef(raw)?.embed||null;}
+function setMusicPlaying(active){
+  musicToggle.classList.toggle('is-playing',Boolean(active));
+  musicDock.classList.toggle('is-playing',Boolean(active));
+}
+function mountFallbackIframe(embed){
+  musicFrame.innerHTML=`<iframe title="Trình phát nhạc học bài" src="${embed}" loading="lazy" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe>`;
+}
+function ensureMusicPlayer(url){
+  const ref=parseSpotifyRef(url)||parseSpotifyRef(DEFAULT_MUSIC);
+  if(musicController){musicController.loadUri(ref.uri);setMusicPlaying(false);return;}
+  if(spotifyApi){
+    musicFrame.innerHTML='';
+    const target=document.createElement('div');musicFrame.appendChild(target);
+    spotifyApi.createController(target,{uri:ref.uri,width:'100%',height:152},controller=>{
+      musicController=controller;
+      controller.addListener('playback_update',e=>setMusicPlaying(e?.data?!e.data.isPaused:false));
+    });
+    return;
+  }
+  if(!spotifyApiRequested){
+    spotifyApiRequested=true;
+    window.onSpotifyIframeApiReady=IFrameAPI=>{spotifyApi=IFrameAPI;if(musicInitialized&&!musicController)ensureMusicPlayer(musicUrl);};
+    const s=document.createElement('script');s.src='https://open.spotify.com/embed/iframe-api/v1';s.async=true;
+    s.onerror=()=>mountFallbackIframe((parseSpotifyRef(musicUrl)||parseSpotifyRef(DEFAULT_MUSIC)).embed);
+    document.head.appendChild(s);
+  }else{
+    mountFallbackIframe(ref.embed);
+  }
 }
 function loadMusicFrame(url){
-  const embed=parseSpotifyEmbed(url)||parseSpotifyEmbed(DEFAULT_MUSIC);
-  if(musicFrame.getAttribute('src')!==embed)musicFrame.setAttribute('src',embed);
+  musicInitialized=true;
+  ensureMusicPlayer(url);
+}
+function stopMusic(){
+  if(musicController){try{musicController.pause();}catch{}}
+  else{musicFrame.innerHTML='';musicInitialized=false;}
+  setMusicPlaying(false);
+  toggleMusicDock(false);
 }
 function toggleMusicDock(open){
   const show=typeof open==='boolean'?open:musicDock.hidden;
   musicDock.hidden=!show;musicToggle.setAttribute('aria-pressed',String(show));
-  if(show){loadMusicFrame(musicUrl);musicInput.value=musicUrl===DEFAULT_MUSIC?'':musicUrl;}
+  if(show){
+    if(!musicInitialized)loadMusicFrame(musicUrl);
+    musicInput.value=musicUrl===DEFAULT_MUSIC?'':musicUrl;
+  }
 }
 musicToggle.addEventListener('click',()=>toggleMusicDock());
 document.getElementById('music-close').addEventListener('click',()=>toggleMusicDock(false));
+document.getElementById('music-stop').addEventListener('click',stopMusic);
 document.getElementById('music-form').addEventListener('submit',e=>{
   e.preventDefault();
   const raw=musicInput.value.trim()||DEFAULT_MUSIC,embed=parseSpotifyEmbed(raw);
