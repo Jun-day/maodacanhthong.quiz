@@ -110,7 +110,7 @@ const reviewDialog=document.getElementById('review-dialog');
 const reviewSearch=document.getElementById('review-search');
 const reviewChapter=document.getElementById('review-chapter');
 const reviewResults=document.getElementById('review-results');
-let activeId=null,reviewSet=null,practiceSession=null;
+let activeId=null,reviewSet=null,practiceSession=null,peekSession=null;
 let state=loadState();
 const letters=['A','B','C','D'];
 function hashId(id){let hash=2166136261;for(const c of id)hash=Math.imul(hash^c.charCodeAt(0),16777619)>>>0;hash=Math.imul(hash^(hash>>>16),0x7feb352d)>>>0;return (hash^(hash>>>15))>>>0;}
@@ -119,7 +119,7 @@ for(let chapter=1;chapter<=9;chapter++){
   BANK.filter(q=>q.chapter===chapter).sort((a,b)=>hashId(a.id)-hashId(b.id)).forEach((q,i)=>ANSWER_POSITIONS.set(q.id,(i+chapter)%4));
 }
 function escapeHtml(value){return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-function blankState(){return{index:0,selected:null,phase:'question',best:0,failures:0,passes:0,started:false,memesSeen:[],memeId:null,wrongIds:[]};}
+function blankState(){return{index:0,viewIndex:0,selected:null,phase:'question',best:0,failures:0,passes:0,started:false,memesSeen:[],memeId:null,wrongIds:[]};}
 function loadState(){
   let stored={};try{stored=JSON.parse(localStorage.getItem(STORE_KEY)||'{}')||{}}catch{}
   const result={};
@@ -127,7 +127,8 @@ function loadState(){
     const previous=stored[set.id]||{};const s={...blankState(),...previous};
     s.best=Math.max(0,Math.min(set.questions.length,Number(s.best)||0));
     s.failures=Math.max(0,Number(s.failures)||0);s.passes=Math.max(0,Number(s.passes)||0);
-    if(!Number.isInteger(s.index)||s.index<0||s.index>=set.questions.length||!['question','correct','wrong','done'].includes(s.phase)){Object.assign(s,{index:0,selected:null,phase:'question'});}
+    if(!Number.isInteger(s.index)||s.index<0||s.index>=set.questions.length||!['question','correct','wrong','done'].includes(s.phase)){Object.assign(s,{index:0,viewIndex:0,selected:null,phase:'question'});}
+    if(!Number.isInteger(s.viewIndex)||s.viewIndex<0||s.viewIndex>=set.questions.length)s.viewIndex=s.index;
     if(s.selected!==null&&(!Number.isInteger(s.selected)||s.selected<0||s.selected>3))s.selected=null;
     if((s.phase==='correct'||s.phase==='wrong')&&s.selected===null) s.phase='question';
     s.memesSeen=Array.isArray(s.memesSeen)?[...new Set(s.memesSeen.filter(id=>id!=='wrong'&&Object.hasOwn(MEMES,id)))]:[];
@@ -146,7 +147,13 @@ function trackEvent(name,properties={}){
   const data=Object.fromEntries(Object.entries(properties).filter(([,v])=>['string','number','boolean'].includes(typeof v)||v===null).map(([k,v])=>[String(k).slice(0,255),typeof v==='string'?v.slice(0,255):v]));
   window.va('event',{name:String(name).slice(0,255),data});
 }
-function currentQuizState(){return practiceSession??state[activeId];}
+function currentQuizState(){
+  if(practiceSession)return practiceSession;
+  const s=state[activeId];if(!s)return null;
+  if(peekSession&&peekSession.index===s.viewIndex)return peekSession;
+  if(s.viewIndex<s.index)return{index:s.viewIndex,selected:0,phase:'correct',memeId:null,isPast:true};
+  return s;
+}
 function awardMeme(set,s){
   if(s.phase==='wrong'){s.memeId='wrong';return;}
   s.memeId=null;
@@ -179,7 +186,7 @@ function setCard(set){
   return `<article class="set-card"><div class="set-top"><span class="set-number ${s.passes?'done':''}">Bộ ${set.number} · ${escapeHtml(set.subtitle)}</span><span class="set-total">${total} câu</span></div><h2>${escapeHtml(set.title)}</h2><ul class="chapter-list">${list}</ul><div class="spacer"></div><div><div class="progress-inline"><span>Tiến độ hiện tại <strong>${now}/${total}</strong></span><span>${s.passes?'Đã hoàn thành':`Kỷ lục ${s.best}/${total}`}</span></div>${bar(now,total)}</div><div class="set-actions"><button class="btn primary" data-open="${set.id}">${label}</button><button class="btn" data-review="${set.id}">Xem toàn bộ câu hỏi</button>${s.wrongIds.length?`<button class="btn" data-wrong-practice="${set.id}">Ôn ${s.wrongIds.length} câu sai</button>`:''}</div></article>`;
 }
 function renderHome(){
-  app.classList.remove('quiz-active');activeId=null;practiceSession=null;
+  app.classList.remove('quiz-active');activeId=null;practiceSession=null;peekSession=null;
   const passed=SETS.filter(set=>state[set.id].passes>0).length;
   app.innerHTML=`<section class="intro"><div><div class="eyebrow">Đại học Phenikaa</div><h1>Ôn cuối kỳ<br>Marketing căn bản</h1></div><div class="quick-stats"><div class="stat-card"><strong>${BANK.length}</strong><span>Câu hỏi</span></div><div class="stat-card"><strong>9</strong><span>Chương</span></div><div class="stat-card"><strong>${passed}/4</strong><span>Bộ hoàn thành</span></div></div></section><section class="grid" aria-label="Các bộ câu hỏi">${SETS.map(setCard).join('')}</section><p class="source-line">Nguồn: Bài giảng học phần Marketing căn bản.</p>`;
   app.querySelectorAll('[data-open]').forEach(button=>button.addEventListener('click',()=>openSet(button.dataset.open)));
@@ -189,17 +196,17 @@ function renderHome(){
 function openSet(id){
   const set=setById(id);if(!set)return;
   trackEvent('Quiz Set Opened',{set:set.id,title:set.title});
-  activeId=id;practiceSession=null;const s=state[id];if(s.phase==='done')restart(id);else{s.started=true;persist();renderQuiz();window.scrollTo(0,0);}
+  activeId=id;practiceSession=null;peekSession=null;const s=state[id];if(s.phase==='done')restart(id);else{s.started=true;s.viewIndex=s.index;persist();renderQuiz();window.scrollTo(0,0);}
 }
 function restart(id){
-  practiceSession=null;const s=state[id];Object.assign(s,{index:0,selected:null,phase:'question',started:true,memesSeen:[],memeId:null});persist();activeId=id;renderQuiz();window.scrollTo(0,0);
+  practiceSession=null;peekSession=null;const s=state[id];Object.assign(s,{index:0,viewIndex:0,selected:null,phase:'question',started:true,memesSeen:[],memeId:null});persist();activeId=id;renderQuiz();window.scrollTo(0,0);
 }
-function openPractice(id,index){
+function openQuestion(id,index){
   const set=setById(id);if(!set||!Number.isInteger(index)||index<0||index>=set.questions.length)return;
-  const setState=state[id];
-  const alreadyCorrect=setState&&(setState.phase==='done'||index<setState.index||(index===setState.index&&setState.phase==='correct'));
-  trackEvent('Quiz Question Practiced',{set:set.id,question:set.questions[index].id});
-  activeId=id;practiceSession={index,selected:alreadyCorrect?0:null,phase:alreadyCorrect?'correct':'question',memeId:null};renderQuiz();window.scrollTo(0,0);
+  const s=state[id];if(s.phase==='done')restart(id);
+  activeId=id;practiceSession=null;s.started=true;s.viewIndex=index;
+  peekSession=index>s.index?{index,selected:null,phase:'question',memeId:null}:null;
+  persist();renderQuiz();window.scrollTo(0,0);
 }
 function openWrongPractice(id){
   const set=setById(id);if(!set)return;
@@ -207,13 +214,13 @@ function openWrongPractice(id){
   const queue=set.questions.map((q,i)=>wrongSet.has(q.id)?i:-1).filter(i=>i>=0);
   if(!queue.length)return;
   trackEvent('Quiz Wrong Queue Started',{set:set.id,count:queue.length});
-  activeId=id;practiceSession={queue,pos:0,index:queue[0],selected:null,phase:'question',memeId:null,correctCount:0,wrongCount:0};
+  activeId=id;peekSession=null;practiceSession={queue,pos:0,index:queue[0],selected:null,phase:'question',memeId:null,correctCount:0,wrongCount:0};
   renderQuiz();window.scrollTo(0,0);
 }
 function renderQuiz(){
   const set=setById(activeId);if(!set){renderHome();return;}
-  const s=currentQuizState(),isPractice=practiceSession!==null,isWrongQueue=Boolean(practiceSession?.queue);
-  if(s.phase==='done'){renderSuccess(set);return;}
+  const s=currentQuizState(),isWrongQueue=Boolean(practiceSession?.queue);
+  if(!isWrongQueue&&state[set.id].phase==='done'){renderSuccess(set);return;}
   const total=isWrongQueue?practiceSession.queue.length:set.questions.length,step=isWrongQueue?practiceSession.pos:s.index;
   app.classList.add('quiz-active');
   const q=set.questions[s.index],order=optionOrder(q),answered=s.phase==='correct'||s.phase==='wrong',now=isWrongQueue?step+(answered?1:0):progress(set);
@@ -224,13 +231,13 @@ function renderQuiz(){
     return `<button type="button" class="option ${style}" data-choice="${optionIndex}" aria-pressed="${selected}" ${answered?'disabled':''}><span class="letter">${letters[displayIndex]}</span><span class="option-label">${escapeHtml(q.options[optionIndex])}</span>${mark?`<span class="option-mark">${mark}</span>`:''}</button>`;
   }).join('');
   const feedback=answered?`<section class="feedback ${s.phase==='wrong'?'bad':''}" role="status" id="feedback"><h3>${s.phase==='correct'?'Chính xác':'Chưa chính xác'}</h3><p class="answer-label">Đáp án đúng: ${letters[order.indexOf(0)]}. ${escapeHtml(q.options[0])}</p><p>${escapeHtml(q.explanation)}</p><div class="citation">${citation(q)}</div>${renderMeme(s.memeId)}</section>`:'';
-  const action=isWrongQueue?(answered?`<button class="btn primary" id="advance">${step===total-1?'Hoàn thành ôn câu sai':'Câu tiếp theo'}</button>`:`<button class="btn primary" id="check" ${s.selected===null?'disabled':''}>Kiểm tra đáp án</button>`):(s.phase==='wrong'?'<button class="btn danger" id="advance">Làm lại từ câu 1</button>':s.phase==='correct'?`<button class="btn primary" id="advance">${s.index===total-1?(isPractice?'Chọn câu khác':'Hoàn thành bộ'):'Câu tiếp theo'}</button>`:`<button class="btn primary" id="check" ${s.selected===null?'disabled':''}>Kiểm tra đáp án</button>`);
-  const sidebarProgress=isWrongQueue?`<h2>Ôn câu đã sai</h2><div class="progress-block"><div class="progress-inline"><strong>Đã ôn: ${now}/${total}</strong><span>${percent(now,total)}%</span></div>${bar(now,total)}</div><div class="side-stats"><div class="side-stat"><b>${practiceSession.correctCount}</b><span>Đúng lượt này</span></div><div class="side-stat"><b>${practiceSession.wrongCount}</b><span>Sai lượt này</span></div></div>`:isPractice?'<h2>Luyện theo câu</h2>':`<h2>Tiến độ bộ ${set.number}</h2><div class="progress-block"><div class="progress-inline"><strong>Chuỗi đúng: ${now}/${total}</strong><span>${percent(now,total)}%</span></div>${bar(now,total)}</div><div class="side-stats"><div class="side-stat"><b>${s.best}</b><span>Kỷ lục liên tiếp</span></div><div class="side-stat"><b>${s.failures}</b><span>Lần trả lời sai</span></div></div>`;
-  app.innerHTML=`<div class="quiz-heading"><div><div class="eyebrow">Bộ ${set.number} · ${isWrongQueue?'Ôn câu đã sai':isPractice?'Luyện theo câu':escapeHtml(set.subtitle)}</div><h1>${escapeHtml(set.title)}</h1></div><button class="btn" id="back-sets">Về các bộ</button></div><div class="quiz-layout"><section class="quiz-card" aria-label="Câu hỏi đang luyện">${isPractice&&!isWrongQueue?'':`<div class="mobile-progress">${bar(now,total)}</div>`}<div class="question-meta"><span class="question-counter">Câu ${step+1} / ${total}${!isPractice&&now>0?` <span class="streak-pill">Chuỗi ${now}</span>`:''}</span><span class="topic">Chương ${q.chapter} · ${escapeHtml(q.topic)}</span><button class="btn mobile-review" id="review-mobile">Danh sách câu hỏi</button></div><h2 class="question-text" id="question-title">${escapeHtml(q.stem)}</h2><div class="options" role="group" aria-labelledby="question-title">${options}</div>${feedback}<div class="actions"><span class="muted small">${answered?'': 'Phím tắt 1–4 · Enter'}</span>${action}</div></section><aside class="side-card">${sidebarProgress}<div class="chapter-panel"><h3>Chương ${q.chapter}</h3><p>${escapeHtml(CHAPTERS[q.chapter])}</p></div><button class="btn" id="review-current">Xem toàn bộ ${set.questions.length} câu hỏi</button>${isPractice?'<button class="btn primary" id="resume-set">Luyện cả bộ</button>':''}</aside></div>`;
+  const action=isWrongQueue?(answered?`<button class="btn primary" id="advance">${step===total-1?'Hoàn thành ôn câu sai':'Câu tiếp theo'}</button>`:`<button class="btn primary" id="check" ${s.selected===null?'disabled':''}>Kiểm tra đáp án</button>`):(s.phase==='wrong'?'<button class="btn danger" id="advance">Làm lại từ câu 1</button>':s.phase==='correct'?`<button class="btn primary" id="advance">${!peekSession&&s.index===total-1?'Hoàn thành bộ':'Câu tiếp theo'}</button>`:`<button class="btn primary" id="check" ${s.selected===null?'disabled':''}>Kiểm tra đáp án</button>`);
+  const setProgress=state[set.id];
+  const sidebarProgress=isWrongQueue?`<h2>Ôn câu đã sai</h2><div class="progress-block"><div class="progress-inline"><strong>Đã ôn: ${now}/${total}</strong><span>${percent(now,total)}%</span></div>${bar(now,total)}</div><div class="side-stats"><div class="side-stat"><b>${practiceSession.correctCount}</b><span>Đúng lượt này</span></div><div class="side-stat"><b>${practiceSession.wrongCount}</b><span>Sai lượt này</span></div></div>`:`<h2>Tiến độ bộ ${set.number}</h2><div class="progress-block"><div class="progress-inline"><strong>Chuỗi đúng: ${now}/${total}</strong><span>${percent(now,total)}%</span></div>${bar(now,total)}</div><div class="side-stats"><div class="side-stat"><b>${setProgress.best}</b><span>Kỷ lục liên tiếp</span></div><div class="side-stat"><b>${setProgress.failures}</b><span>Lần trả lời sai</span></div></div>`;
+  app.innerHTML=`<div class="quiz-heading"><div><div class="eyebrow">Bộ ${set.number} · ${isWrongQueue?'Ôn câu đã sai':escapeHtml(set.subtitle)}</div><h1>${escapeHtml(set.title)}</h1></div><button class="btn" id="back-sets">Về các bộ</button></div><div class="quiz-layout"><section class="quiz-card" aria-label="Câu hỏi đang luyện"><div class="mobile-progress">${bar(now,total)}</div><div class="question-meta"><span class="question-counter">Câu ${step+1} / ${total}${!isWrongQueue&&now>0?` <span class="streak-pill">Chuỗi ${now}</span>`:''}</span><span class="topic">Chương ${q.chapter} · ${escapeHtml(q.topic)}</span><button class="btn mobile-review" id="review-mobile">Danh sách câu hỏi</button></div><h2 class="question-text" id="question-title">${escapeHtml(q.stem)}</h2><div class="options" role="group" aria-labelledby="question-title">${options}</div>${feedback}<div class="actions"><span class="muted small">${answered?'': 'Phím tắt 1–4 · Enter'}</span>${action}</div></section><aside class="side-card">${sidebarProgress}<div class="chapter-panel"><h3>Chương ${q.chapter}</h3><p>${escapeHtml(CHAPTERS[q.chapter])}</p></div><button class="btn" id="review-current">Xem toàn bộ ${set.questions.length} câu hỏi</button></aside></div>`;
   document.getElementById('back-sets').addEventListener('click',goHome);
   document.getElementById('review-current').addEventListener('click',()=>openReview(set.id));
   document.getElementById('review-mobile').addEventListener('click',()=>openReview(set.id));
-  document.getElementById('resume-set')?.addEventListener('click',()=>openSet(set.id));
   app.querySelectorAll('[data-choice]').forEach(button=>button.addEventListener('click',()=>selectOption(Number(button.dataset.choice))));
   document.getElementById('check')?.addEventListener('click',checkAnswer);
   document.getElementById('advance')?.addEventListener('click',advance);
@@ -250,10 +257,12 @@ function checkAnswer(){
   }
   if(practiceSession?.queue){
     if(s.phase==='correct')practiceSession.correctCount++;else practiceSession.wrongCount++;
-  }else if(!practiceSession){
+  }else if(!peekSession){
     if(s.phase==='correct')s.best=Math.max(s.best,s.index+1);else s.failures++;
+  }else if(s.phase==='wrong'){
+    state[set.id].failures++;
   }
-  trackEvent('Quiz Answer Checked',{set:set.id,question:set.questions[s.index].id,result:s.phase,mode:practiceSession?'practice':'set'});
+  trackEvent('Quiz Answer Checked',{set:set.id,question:set.questions[s.index].id,result:s.phase,mode:practiceSession?'wrong-queue':'set'});
   awardMeme(set,s);persist();
   renderQuiz();
   if(s.phase==='wrong'){
@@ -275,14 +284,22 @@ function advance(){
     }
     practiceSession.pos++;practiceSession.index=practiceSession.queue[practiceSession.pos];practiceSession.selected=null;practiceSession.phase='question';practiceSession.memeId=null;renderQuiz();window.scrollTo(0,0);return;
   }
-  if(s.phase==='wrong'){if(practiceSession)openPractice(set.id,0);else restart(set.id);return;}
-  if(s.phase!=='correct')return;
-  if(s.index===set.questions.length-1){
-    if(practiceSession){openReview(set.id);return;}
-    s.phase='done';s.passes++;s.best=set.questions.length;s.memeId=null;persist();trackEvent('Quiz Set Completed',{set:set.id,failures:s.failures,passes:s.passes});playSound('celebrate');launchConfetti();renderSuccess(set);window.scrollTo(0,0);return;
+  if(peekSession){
+    if(peekSession.phase==='wrong'){restart(set.id);return;}
+    if(peekSession.phase!=='correct')return;
+    if(peekSession.index<set.questions.length-1)openQuestion(set.id,peekSession.index+1);else openQuestion(set.id,state[set.id].index);
+    return;
   }
-  if(practiceSession){openPractice(set.id,s.index+1);return;}
-  s.index++;s.selected=null;s.phase='question';s.memeId=null;persist();renderQuiz();window.scrollTo(0,0);
+  const setState=state[set.id];
+  if(setState.viewIndex<setState.index){
+    setState.viewIndex++;persist();renderQuiz();window.scrollTo(0,0);return;
+  }
+  if(s.phase==='wrong'){restart(set.id);return;}
+  if(s.phase!=='correct')return;
+  if(setState.index===set.questions.length-1){
+    setState.phase='done';setState.passes++;setState.best=set.questions.length;setState.memeId=null;persist();trackEvent('Quiz Set Completed',{set:set.id,failures:setState.failures,passes:setState.passes});playSound('celebrate');launchConfetti();renderSuccess(set);window.scrollTo(0,0);return;
+  }
+  setState.index++;setState.viewIndex=setState.index;setState.selected=null;setState.phase='question';setState.memeId=null;persist();renderQuiz();window.scrollTo(0,0);
 }
 function renderWrongSuccess(set,session){
   app.classList.remove('quiz-active');
@@ -328,7 +345,7 @@ reviewSearch.addEventListener('input',renderReview);reviewChapter.addEventListen
 reviewResults.addEventListener('click',event=>{
   if(event.target.closest('#practice-wrong-btn')&&reviewSet){const id=reviewSet.id;reviewDialog.close();openWrongPractice(id);return;}
   const button=event.target.closest('[data-question-index]');if(!button||!reviewSet)return;
-  const id=reviewSet.id,index=Number(button.dataset.questionIndex);reviewDialog.close();openPractice(id,index);
+  const id=reviewSet.id,index=Number(button.dataset.questionIndex);reviewDialog.close();openQuestion(id,index);
 });
 document.addEventListener('keydown',event=>{
   const focused=document.activeElement;
