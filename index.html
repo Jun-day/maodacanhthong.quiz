@@ -53,13 +53,18 @@
 
 
   .meme-panel{display:flex;align-items:center;gap:16px;margin:15px 0 0;padding:10px 14px;background:#ffffffc9;border:1px solid #cbded3;border-radius:12px}.meme-panel img{display:block;width:148px;height:156px;object-fit:contain;flex:0 0 148px;border-radius:8px}.meme-panel figcaption{font-size:1.03rem;font-weight:730;line-height:1.35;color:var(--green);overflow-wrap:anywhere}.feedback.bad .meme-panel{border-color:#eac1b8}.feedback.bad .meme-panel figcaption{color:var(--red)}
+  .header-actions{display:flex;align-items:center;gap:8px}
+  .streak-pill{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:99px;background:var(--green-bg);color:var(--green);font-size:.76rem;font-weight:750}
+  @keyframes quiz-shake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+  .quiz-card.shake{animation:quiz-shake .25s ease}
+  .confetti-canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:20}
   @media(max-width:640px){.meme-panel{padding:9px;gap:11px}.meme-panel img{width:110px;height:132px;flex-basis:110px}.meme-panel figcaption{font-size:.98rem}}
 
-  @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
+  @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
-<header class="header"><div class="header-inner"><a class="brand" href="#home" id="brand"><span class="brand-mark" aria-hidden="true">M</span><span>Marketing căn bản<small>Phenikaa · Ôn cuối kỳ</small></span></a><button class="btn" id="home-button">Tổng quan</button></div></header>
+<header class="header"><div class="header-inner"><a class="brand" href="#home" id="brand"><span class="brand-mark" aria-hidden="true">M</span><span>Marketing căn bản<small>Phenikaa · Ôn cuối kỳ</small></span></a><div class="header-actions"><button class="btn" id="sound-toggle" type="button" aria-pressed="true" title="Bật/tắt âm thanh">Âm thanh: Bật</button><button class="btn" id="home-button">Tổng quan</button></div></div></header>
 <main class="container" id="app" aria-live="polite"></main>
 <dialog id="review-dialog" aria-labelledby="review-title"><div class="dialog-inner"><div class="dialog-head"><div><h2 id="review-title">Toàn bộ câu hỏi</h2><p id="review-subtitle"></p></div><button class="close" type="button" id="review-close" aria-label="Đóng danh sách">×</button></div><div class="filters"><input id="review-search" type="search" placeholder="Tìm câu hỏi" aria-label="Tìm câu hỏi hoặc chủ đề"><select id="review-chapter" aria-label="Lọc theo chương"></select></div><div class="review-results" id="review-results"></div></div></dialog>
 <script>
@@ -187,8 +192,8 @@ function renderQuiz(){
   }).join('');
   const feedback=answered?`<section class="feedback ${s.phase==='wrong'?'bad':''}" role="status" id="feedback"><h3>${s.phase==='correct'?'Chính xác':'Chưa chính xác'}</h3><p class="answer-label">Đáp án đúng: ${letters[order.indexOf(0)]}. ${escapeHtml(q.options[0])}</p><p>${escapeHtml(q.explanation)}</p><div class="citation">${citation(q)}</div>${renderMeme(s.memeId)}</section>`:'';
   const action=s.phase==='wrong'?'<button class="btn danger" id="advance">Làm lại từ câu 1</button>':s.phase==='correct'?`<button class="btn primary" id="advance">${s.index===total-1?(isPractice?'Chọn câu khác':'Hoàn thành bộ'):'Câu tiếp theo'}</button>`:`<button class="btn primary" id="check" ${s.selected===null?'disabled':''}>Kiểm tra đáp án</button>`;
-  const sidebarProgress=isPractice?'<h2>Luyện theo câu</h2>':`<h2>Tiến độ bộ ${set.number}</h2><div class="progress-block"><div class="progress-inline"><strong>${now}/${total} câu đúng liên tiếp</strong><span>${percent(now,total)}%</span></div>${bar(now,total)}</div><div class="side-stats"><div class="side-stat"><b>${s.best}</b><span>Kỷ lục liên tiếp</span></div><div class="side-stat"><b>${s.failures}</b><span>Lần trả lời sai</span></div></div>`;
-  app.innerHTML=`<div class="quiz-heading"><div><div class="eyebrow">Bộ ${set.number} · ${isPractice?'Luyện theo câu':escapeHtml(set.subtitle)}</div><h1>${escapeHtml(set.title)}</h1></div><button class="btn" id="back-sets">Về các bộ</button></div><div class="quiz-layout"><section class="quiz-card" aria-label="Câu hỏi đang luyện">${isPractice?'':`<div class="mobile-progress">${bar(now,total)}</div>`}<div class="question-meta"><span class="question-counter">Câu ${s.index+1} / ${total}</span><span class="topic">Chương ${q.chapter} · ${escapeHtml(q.topic)}</span><button class="btn mobile-review" id="review-mobile">Danh sách câu hỏi</button></div><h2 class="question-text" id="question-title">${escapeHtml(q.stem)}</h2><div class="options" role="group" aria-labelledby="question-title">${options}</div>${feedback}<div class="actions"><span class="muted small">${answered?'': 'Phím tắt 1–4 · Enter'}</span>${action}</div></section><aside class="side-card">${sidebarProgress}<div class="chapter-panel"><h3>Chương ${q.chapter}</h3><p>${escapeHtml(CHAPTERS[q.chapter])}</p></div><button class="btn" id="review-current">Xem toàn bộ ${total} câu hỏi</button>${isPractice?'<button class="btn primary" id="resume-set">Luyện cả bộ</button>':''}</aside></div>`;
+  const sidebarProgress=isPractice?'<h2>Luyện theo câu</h2>':`<h2>Tiến độ bộ ${set.number}</h2><div class="progress-block"><div class="progress-inline"><strong>Chuỗi đúng: ${now}/${total}</strong><span>${percent(now,total)}%</span></div>${bar(now,total)}</div><div class="side-stats"><div class="side-stat"><b>${s.best}</b><span>Kỷ lục liên tiếp</span></div><div class="side-stat"><b>${s.failures}</b><span>Lần trả lời sai</span></div></div>`;
+  app.innerHTML=`<div class="quiz-heading"><div><div class="eyebrow">Bộ ${set.number} · ${isPractice?'Luyện theo câu':escapeHtml(set.subtitle)}</div><h1>${escapeHtml(set.title)}</h1></div><button class="btn" id="back-sets">Về các bộ</button></div><div class="quiz-layout"><section class="quiz-card" aria-label="Câu hỏi đang luyện">${isPractice?'':`<div class="mobile-progress">${bar(now,total)}</div>`}<div class="question-meta"><span class="question-counter">Câu ${s.index+1} / ${total}${!isPractice&&now>0?` <span class="streak-pill">Chuỗi ${now}</span>`:''}</span><span class="topic">Chương ${q.chapter} · ${escapeHtml(q.topic)}</span><button class="btn mobile-review" id="review-mobile">Danh sách câu hỏi</button></div><h2 class="question-text" id="question-title">${escapeHtml(q.stem)}</h2><div class="options" role="group" aria-labelledby="question-title">${options}</div>${feedback}<div class="actions"><span class="muted small">${answered?'': 'Phím tắt 1–4 · Enter'}</span>${action}</div></section><aside class="side-card">${sidebarProgress}<div class="chapter-panel"><h3>Chương ${q.chapter}</h3><p>${escapeHtml(CHAPTERS[q.chapter])}</p></div><button class="btn" id="review-current">Xem toàn bộ ${total} câu hỏi</button>${isPractice?'<button class="btn primary" id="resume-set">Luyện cả bộ</button>':''}</aside></div>`;
   document.getElementById('back-sets').addEventListener('click',goHome);
   document.getElementById('review-current').addEventListener('click',()=>openReview(set.id));
   document.getElementById('review-mobile').addEventListener('click',()=>openReview(set.id));
@@ -215,7 +220,16 @@ function checkAnswer(){
   }
   trackEvent('Quiz Answer Checked',{set:set.id,question:set.questions[s.index].id,result:s.phase,mode:practiceSession?'practice':'set'});
   awardMeme(set,s);persist();
-  renderQuiz();document.getElementById('feedback')?.scrollIntoView({block:matchMedia('(max-width:640px)').matches?'start':'nearest',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});document.getElementById('advance')?.focus({preventScroll:true});
+  renderQuiz();
+  if(s.phase==='wrong'){
+    playSound('wrong');
+    if(!matchMedia('(prefers-reduced-motion:reduce)').matches){const card=app.querySelector('.quiz-card');if(card){card.classList.add('shake');setTimeout(()=>card.classList.remove('shake'),280);}}
+  }else if(s.memeId){
+    playSound('celebrate');launchConfetti();
+  }else{
+    playSound('correct');
+  }
+  document.getElementById('feedback')?.scrollIntoView({block:matchMedia('(max-width:640px)').matches?'start':'nearest',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});document.getElementById('advance')?.focus({preventScroll:true});
 }
 function advance(){
   const set=setById(activeId),s=currentQuizState();if(!set||!s)return;
@@ -223,13 +237,18 @@ function advance(){
   if(s.phase!=='correct')return;
   if(s.index===set.questions.length-1){
     if(practiceSession){openReview(set.id);return;}
-    s.phase='done';s.passes++;s.best=set.questions.length;s.memeId=null;persist();trackEvent('Quiz Set Completed',{set:set.id,failures:s.failures,passes:s.passes});renderSuccess(set);window.scrollTo(0,0);return;
+    s.phase='done';s.passes++;s.best=set.questions.length;s.memeId=null;persist();trackEvent('Quiz Set Completed',{set:set.id,failures:s.failures,passes:s.passes});playSound('celebrate');launchConfetti();renderSuccess(set);window.scrollTo(0,0);return;
   }
   s.index++;s.selected=null;s.phase='question';s.memeId=null;if(!practiceSession)persist();renderQuiz();window.scrollTo(0,0);
 }
 function renderSuccess(set){
   app.classList.remove('quiz-active');
-  const s=state[set.id];app.innerHTML=`<section class="quiz-card success-card"><div class="success-icon" aria-hidden="true">✓</div><div class="eyebrow">Bộ ${set.number} · hoàn thành</div><h1>Hoàn thành bộ ${set.number}</h1><p>Bạn trả lời đúng liên tiếp tất cả ${set.questions.length} câu của bộ ${set.number}.</p><div class="success-metrics"><div class="stat-card"><strong>${set.questions.length}/${set.questions.length}</strong><span>Đáp án đúng</span></div><div class="stat-card"><strong>${s.failures}</strong><span>Tổng lần sai</span></div><div class="stat-card"><strong>${s.passes}</strong><span>Lần hoàn thành</span></div></div><div class="success-actions"><button class="btn primary" id="success-home">Về các bộ</button><button class="btn" id="success-review">Xem toàn bộ câu hỏi</button><button class="btn" id="success-retry">Luyện lại từ đầu</button></div></section>`;
+  const s=state[set.id];app.innerHTML=`<section class="quiz-card success-card"><div class="success-icon" aria-hidden="true">✓</div><div class="eyebrow">Bộ ${set.number} · hoàn thành</div><h1>Hoàn thành bộ ${set.number}</h1><p>Bạn trả lời đúng liên tiếp tất cả ${set.questions.length} câu của bộ ${set.number}.</p><div class="success-metrics"><div class="stat-card"><strong>${set.questions.length}/${set.questions.length}</strong><span>Đáp án đúng</span></div><div class="stat-card"><strong>${s.failures}</strong><span>Tổng lần sai</span></div><div class="stat-card"><strong>${s.passes}</strong><span>Lần hoàn thành</span></div></div><div class="success-actions"><button class="btn primary" id="success-copy">Sao chép kết quả</button><button class="btn" id="success-home">Về các bộ</button><button class="btn" id="success-review">Xem toàn bộ câu hỏi</button><button class="btn" id="success-retry">Luyện lại từ đầu</button></div></section>`;
+  document.getElementById('success-copy').addEventListener('click',async function(){
+    const text=`Đã phá đảo Bộ ${set.number} — ${set.questions.length}/${set.questions.length} câu Marketing căn bản (sai ${s.failures} lần)`;
+    try{await navigator.clipboard.writeText(text);}catch{const ta=document.createElement('textarea');ta.value=text;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();}
+    this.textContent='Đã sao chép!';setTimeout(()=>{this.textContent='Sao chép kết quả';},2000);
+  });
   document.getElementById('success-home').addEventListener('click',goHome);
   document.getElementById('success-review').addEventListener('click',()=>openReview(set.id));
   document.getElementById('success-retry').addEventListener('click',()=>restart(set.id));
@@ -266,6 +285,45 @@ document.addEventListener('keydown',event=>{
   if(s.phase==='question'&&/^[1-4]$/.test(event.key)){event.preventDefault();selectOption(optionOrder(set.questions[s.index])[Number(event.key)-1]);}
   if(event.key==='Enter'){event.preventDefault();if(s.phase==='question')checkAnswer();else advance();}
 });
+const SOUND_KEY='marketing-can-ban-sound-v1';
+let soundOn=(()=>{try{return localStorage.getItem(SOUND_KEY)!=='off';}catch{return true;}})();
+let audioCtx=null;
+function updateSoundButton(){
+  const btn=document.getElementById('sound-toggle');if(!btn)return;
+  btn.setAttribute('aria-pressed',String(soundOn));
+  btn.textContent=soundOn?'Âm thanh: Bật':'Âm thanh: Tắt';
+}
+function playTone(freq,start,dur,type='sine',vol=0.32){
+  if(!soundOn)return;
+  const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return;
+  try{
+    if(!audioCtx)audioCtx=new Ctx();
+    if(audioCtx.state==='suspended')audioCtx.resume();
+    const t=audioCtx.currentTime+start,osc=audioCtx.createOscillator(),gain=audioCtx.createGain();
+    osc.type=type;osc.frequency.setValueAtTime(freq,t);
+    gain.gain.setValueAtTime(0.0001,t);gain.gain.exponentialRampToValueAtTime(vol,t+0.015);gain.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+    osc.connect(gain);gain.connect(audioCtx.destination);osc.start(t);osc.stop(t+dur+0.02);
+  }catch{}
+}
+function playSound(kind){
+  if(kind==='correct'){playTone(880,0,0.14,'sine',0.32);playTone(1318.5,0.06,0.18,'sine',0.28);}
+  else if(kind==='wrong'){playTone(220,0,0.2,'sawtooth',0.45);playTone(150,0.1,0.26,'sawtooth',0.42);}
+  else if(kind==='celebrate'){[523.25,659.25,783.99,1046.5].forEach((f,i)=>playTone(f,i*0.07,0.26,'triangle',0.34));}
+}
+function launchConfetti(){
+  if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+  const c=document.createElement('canvas');c.className='confetti-canvas';c.width=innerWidth;c.height=innerHeight;document.body.appendChild(c);
+  const ctx=c.getContext('2d'),colors=['#174f68','#23764d','#e6a817','#d14b3f','#4d9bbb'];
+  const parts=Array.from({length:70},()=>({x:Math.random()*c.width,y:-10-Math.random()*60,vx:(Math.random()-0.5)*5,vy:3+Math.random()*4,r:4+Math.random()*4,a:Math.random()*6.28,va:(Math.random()-0.5)*0.2,col:colors[Math.floor(Math.random()*colors.length)]}));
+  let frame=0;
+  (function tick(){
+    ctx.clearRect(0,0,c.width,c.height);
+    for(const p of parts){p.x+=p.vx;p.y+=p.vy;p.vy+=0.08;p.a+=p.va;ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.a);ctx.fillStyle=p.col;ctx.fillRect(-p.r/2,-p.r/2,p.r,p.r*0.6);ctx.restore();}
+    if(++frame<95&&parts.some(p=>p.y<c.height+20))requestAnimationFrame(tick);else c.remove();
+  })();
+}
+updateSoundButton();
+document.getElementById('sound-toggle').addEventListener('click',()=>{soundOn=!soundOn;try{localStorage.setItem(SOUND_KEY,soundOn?'on':'off');}catch{}updateSoundButton();if(soundOn)playSound('correct');});
 renderHome();
 </script>
 <script defer src="https://cdn.vercel-insights.com/v1/script.js"></script>
