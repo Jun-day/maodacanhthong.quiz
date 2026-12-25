@@ -19,6 +19,11 @@
   button,a{touch-action:manipulation}
   .mobile-progress{display:none}
   .review-choice[aria-current="true"]{border-color:#80a6b5;background:#edf5f7}
+  .review-choice[data-wrong="true"]{border-color:#e2a8a1;background:var(--red-bg)}
+  .review-choice[data-wrong="true"]:hover{border-color:#d1837a;background:#ffe7e2}
+  .review-choice[aria-current="true"][data-wrong="true"]{border-color:#80a6b5}
+  .review-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .review-badge{font-size:.7rem;font-weight:750;padding:2px 8px;border-radius:99px;background:#fff;border:1px solid #e2a8a1;color:var(--red);white-space:nowrap}
   .review-choice:active{background:#e8f2f5;border-color:#7b9ca8}
   @media(max-width:640px){
     .header-inner{padding-top:calc(9px + env(safe-area-inset-top));padding-right:max(14px,env(safe-area-inset-right));padding-left:max(14px,env(safe-area-inset-left))}
@@ -88,7 +93,7 @@ for(let chapter=1;chapter<=9;chapter++){
   BANK.filter(q=>q.chapter===chapter).sort((a,b)=>hashId(a.id)-hashId(b.id)).forEach((q,i)=>ANSWER_POSITIONS.set(q.id,(i+chapter)%4));
 }
 function escapeHtml(value){return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-function blankState(){return{index:0,selected:null,phase:'question',best:0,failures:0,passes:0,started:false,memesSeen:[],memeId:null};}
+function blankState(){return{index:0,selected:null,phase:'question',best:0,failures:0,passes:0,started:false,memesSeen:[],memeId:null,wrongIds:[]};}
 function loadState(){
   let stored={};try{stored=JSON.parse(localStorage.getItem(STORE_KEY)||'{}')||{}}catch{}
   const result={};
@@ -100,6 +105,7 @@ function loadState(){
     if(s.selected!==null&&(!Number.isInteger(s.selected)||s.selected<0||s.selected>3))s.selected=null;
     if((s.phase==='correct'||s.phase==='wrong')&&s.selected===null) s.phase='question';
     s.memesSeen=Array.isArray(s.memesSeen)?[...new Set(s.memesSeen.filter(id=>id!=='wrong'&&Object.hasOwn(MEMES,id)))]:[];
+    s.wrongIds=Array.isArray(s.wrongIds)?[...new Set(s.wrongIds.filter(id=>BANK_BY_ID.has(id)))]:[];
     if(s.phase==='wrong')s.memeId='wrong';
     else if(s.phase!=='correct'||!s.memesSeen.includes(s.memeId))s.memeId=null;
     result[set.id]=s;
@@ -200,6 +206,10 @@ function selectOption(index){
 function checkAnswer(){
   const set=setById(activeId),s=currentQuizState();if(!set||!s||s.phase!=='question'||s.selected===null)return;
   s.phase=s.selected===0?'correct':'wrong';
+  if(s.phase==='wrong'){
+    const qid=set.questions[s.index].id;
+    if(!state[set.id].wrongIds.includes(qid))state[set.id].wrongIds.push(qid);
+  }
   if(!practiceSession){
     if(s.phase==='correct')s.best=Math.max(s.best,s.index+1);else s.failures++;
   }
@@ -228,15 +238,17 @@ function goHome(){renderHome();window.scrollTo(0,0);}
 function normalize(value){return String(value).toLocaleLowerCase('vi').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d');}
 function openReview(id){
   reviewSet=setById(id);if(!reviewSet)return;reviewSearch.value='';
-  reviewChapter.innerHTML='<option value="">Tất cả chương</option>'+reviewSet.chapters.map(ch=>`<option value="${ch}">Chương ${ch}</option>`).join('');
+  const wrongCount=state[reviewSet.id]?.wrongIds?.length||0;
+  reviewChapter.innerHTML='<option value="">Tất cả chương</option>'+(wrongCount?`<option value="wrong">Chỉ câu đã sai (${wrongCount})</option>`:'')+reviewSet.chapters.map(ch=>`<option value="${ch}">Chương ${ch}</option>`).join('');
   document.getElementById('review-title').textContent=`Bộ ${reviewSet.number} · Toàn bộ câu hỏi`;
   document.getElementById('review-subtitle').textContent=`${reviewSet.questions.length} câu · ${reviewSet.subtitle}`;
   renderReview();reviewDialog.showModal();reviewSearch.focus();
 }
 function renderReview(){
-  const query=normalize(reviewSearch.value.trim()),chapter=Number(reviewChapter.value)||0;
-  const items=reviewSet.questions.map((q,i)=>({q,i})).filter(({q})=>(!chapter||q.chapter===chapter)&&(!query||normalize([q.stem,q.topic].join(' ')).includes(query)));
-  reviewResults.innerHTML=`<div class="review-count">${items.length} / ${reviewSet.questions.length} câu hỏi</div>`+items.map(({q,i})=>`<button type="button" class="review-item review-choice" data-question-index="${i}" ${activeId===reviewSet.id&&currentQuizState()?.index===i?'aria-current="true"':''}><span class="review-main"><span class="eyebrow">Câu ${i+1} · Chương ${q.chapter} · ${escapeHtml(q.topic)}</span><span class="review-stem">${escapeHtml(q.stem)}</span></span></button>`).join('')+(items.length?'':'<p class="empty">Không tìm thấy câu hỏi phù hợp.</p>');
+  const query=normalize(reviewSearch.value.trim()),onlyWrong=reviewChapter.value==='wrong',chapter=onlyWrong?0:(Number(reviewChapter.value)||0);
+  const wrongSet=new Set(state[reviewSet.id]?.wrongIds||[]);
+  const items=reviewSet.questions.map((q,i)=>({q,i})).filter(({q})=>(!onlyWrong||wrongSet.has(q.id))&&(!chapter||q.chapter===chapter)&&(!query||normalize([q.stem,q.topic].join(' ')).includes(query)));
+  reviewResults.innerHTML=`<div class="review-count">${items.length} / ${reviewSet.questions.length} câu hỏi</div>`+items.map(({q,i})=>{const isWrong=wrongSet.has(q.id);return `<button type="button" class="review-item review-choice" data-question-index="${i}" ${isWrong?'data-wrong="true"':''} ${activeId===reviewSet.id&&currentQuizState()?.index===i?'aria-current="true"':''}><span class="review-main"><span class="review-top"><span class="eyebrow">Câu ${i+1} · Chương ${q.chapter} · ${escapeHtml(q.topic)}</span>${isWrong?'<span class="review-badge">Đã sai</span>':''}</span><span class="review-stem">${escapeHtml(q.stem)}</span></span></button>`;}).join('')+(items.length?'':'<p class="empty">Không tìm thấy câu hỏi phù hợp.</p>');
 }
 document.getElementById('home-button').addEventListener('click',goHome);
 document.getElementById('brand').addEventListener('click',e=>{e.preventDefault();goHome()});
