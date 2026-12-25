@@ -58,14 +58,26 @@
   @keyframes quiz-shake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
   .quiz-card.shake{animation:quiz-shake .25s ease}
   .confetti-canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:20}
-  @media(max-width:640px){.meme-panel{padding:9px;gap:11px}.meme-panel img{width:110px;height:132px;flex-basis:110px}.meme-panel figcaption{font-size:.98rem}}
+  .music-dock{position:fixed;right:20px;bottom:20px;width:340px;max-width:calc(100vw - 24px);z-index:6;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:0 12px 36px rgba(23,49,57,.16);padding:12px;display:flex;flex-direction:column;gap:9px}
+  .music-dock[hidden]{display:none}
+  .music-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .music-head strong{font-size:.92rem;color:var(--blue-dark)}
+  .music-close{background:transparent;border:1px solid var(--line);border-radius:8px;width:32px;height:32px;font-size:1.15rem;line-height:1;color:var(--ink)}
+  .music-dock iframe{width:100%;height:152px;border:0;border-radius:12px;background:#121212}
+  .music-form{display:flex;gap:6px}
+  .music-form input{flex:1;min-width:0;border:1px solid var(--line);border-radius:9px;padding:7px 10px;font-size:.84rem;min-height:38px;color:var(--ink);background:#fff}
+  .music-form .btn{min-height:38px;padding:7px 12px;font-size:.84rem}
+  .music-note{font-size:.74rem;color:var(--muted)}
+  .music-note.error{color:var(--red)}
+  @media(max-width:640px){.meme-panel{padding:9px;gap:11px}.meme-panel img{width:110px;height:132px;flex-basis:110px}.meme-panel figcaption{font-size:.98rem}.music-dock{left:12px;right:12px;width:auto;max-width:none;bottom:calc(74px + env(safe-area-inset-bottom))}}
 
   @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
-<header class="header"><div class="header-inner"><a class="brand" href="#home" id="brand"><span class="brand-mark" aria-hidden="true">M</span><span>Marketing căn bản<small>Phenikaa · Ôn cuối kỳ</small></span></a><div class="header-actions"><button class="btn" id="sound-toggle" type="button" aria-pressed="true" title="Bật/tắt âm thanh">Âm thanh: Bật</button><button class="btn" id="home-button">Tổng quan</button></div></div></header>
+<header class="header"><div class="header-inner"><a class="brand" href="#home" id="brand"><span class="brand-mark" aria-hidden="true">M</span><span>Marketing căn bản<small>Phenikaa · Ôn cuối kỳ</small></span></a><div class="header-actions"><button class="btn" id="music-toggle" type="button" aria-pressed="false" aria-controls="music-dock">Nhạc học bài</button><button class="btn" id="sound-toggle" type="button" aria-pressed="true" title="Bật/tắt âm thanh">Âm thanh: Bật</button><button class="btn" id="home-button">Tổng quan</button></div></div></header>
 <main class="container" id="app" aria-live="polite"></main>
+<aside class="music-dock" id="music-dock" aria-label="Nhạc học bài" hidden><div class="music-head"><strong>Nhạc học bài</strong><button class="music-close" id="music-close" type="button" aria-label="Thu gọn khung nhạc">×</button></div><iframe id="music-frame" title="Trình phát nhạc học bài" loading="lazy" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe><form class="music-form" id="music-form"><input id="music-input" type="url" placeholder="Dán link Spotify (bài hát/playlist)" aria-label="Link Spotify"><button class="btn" type="submit">Đổi</button></form><p class="music-note" id="music-note">Hỗ trợ link open.spotify.com/playlist, album, track</p></aside>
 <dialog id="review-dialog" aria-labelledby="review-title"><div class="dialog-inner"><div class="dialog-head"><div><h2 id="review-title">Toàn bộ câu hỏi</h2><p id="review-subtitle"></p></div><button class="close" type="button" id="review-close" aria-label="Đóng danh sách">×</button></div><div class="filters"><input id="review-search" type="search" placeholder="Tìm câu hỏi" aria-label="Tìm câu hỏi hoặc chủ đề"><select id="review-chapter" aria-label="Lọc theo chương"></select></div><div class="review-results" id="review-results"></div></div></dialog>
 <script>
 'use strict';
@@ -324,6 +336,35 @@ function launchConfetti(){
 }
 updateSoundButton();
 document.getElementById('sound-toggle').addEventListener('click',()=>{soundOn=!soundOn;try{localStorage.setItem(SOUND_KEY,soundOn?'on':'off');}catch{}updateSoundButton();if(soundOn)playSound('correct');});
+const MUSIC_KEY='marketing-can-ban-music-v1',DEFAULT_MUSIC='https://open.spotify.com/playlist/37i9dQZF1DX8Uebhn9wzrS';
+const musicDock=document.getElementById('music-dock'),musicFrame=document.getElementById('music-frame'),musicToggle=document.getElementById('music-toggle'),musicInput=document.getElementById('music-input'),musicNote=document.getElementById('music-note');
+let musicUrl=(()=>{try{return localStorage.getItem(MUSIC_KEY)||DEFAULT_MUSIC;}catch{return DEFAULT_MUSIC;}})();
+function parseSpotifyEmbed(raw){
+  const text=String(raw||'').trim();
+  const web=text.match(/open\.spotify\.com\/(?:intl-[a-z-]+\/)?(track|album|playlist|episode|show)\/([a-zA-Z0-9]+)/i);
+  const uri=text.match(/^spotify:(track|album|playlist|episode|show):([a-zA-Z0-9]+)$/i);
+  const m=web||uri;if(!m)return null;
+  return `https://open.spotify.com/embed/${m[1].toLowerCase()}/${m[2]}?utm_source=generator&theme=0`;
+}
+function loadMusicFrame(url){
+  const embed=parseSpotifyEmbed(url)||parseSpotifyEmbed(DEFAULT_MUSIC);
+  if(musicFrame.getAttribute('src')!==embed)musicFrame.setAttribute('src',embed);
+}
+function toggleMusicDock(open){
+  const show=typeof open==='boolean'?open:musicDock.hidden;
+  musicDock.hidden=!show;musicToggle.setAttribute('aria-pressed',String(show));
+  if(show){loadMusicFrame(musicUrl);musicInput.value=musicUrl===DEFAULT_MUSIC?'':musicUrl;}
+}
+musicToggle.addEventListener('click',()=>toggleMusicDock());
+document.getElementById('music-close').addEventListener('click',()=>toggleMusicDock(false));
+document.getElementById('music-form').addEventListener('submit',e=>{
+  e.preventDefault();
+  const raw=musicInput.value.trim()||DEFAULT_MUSIC,embed=parseSpotifyEmbed(raw);
+  if(!embed){musicNote.textContent='Link chưa đúng định dạng open.spotify.com';musicNote.classList.add('error');return;}
+  musicUrl=raw;try{localStorage.setItem(MUSIC_KEY,musicUrl);}catch{}
+  musicNote.textContent='Đã đổi nhạc học bài!';musicNote.classList.remove('error');
+  loadMusicFrame(musicUrl);trackEvent('Study Music Changed');
+});
 renderHome();
 </script>
 <script defer src="https://cdn.vercel-insights.com/v1/script.js"></script>
