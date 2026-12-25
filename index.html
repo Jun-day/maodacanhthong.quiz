@@ -196,8 +196,10 @@ function restart(id){
 }
 function openPractice(id,index){
   const set=setById(id);if(!set||!Number.isInteger(index)||index<0||index>=set.questions.length)return;
+  const setState=state[id];
+  const alreadyCorrect=setState&&(setState.phase==='done'||index<setState.index||(index===setState.index&&setState.phase==='correct'));
   trackEvent('Quiz Question Practiced',{set:set.id,question:set.questions[index].id});
-  activeId=id;practiceSession={index,selected:null,phase:'question',memeId:null};renderQuiz();window.scrollTo(0,0);
+  activeId=id;practiceSession={index,selected:alreadyCorrect?0:null,phase:alreadyCorrect?'correct':'question',memeId:null};renderQuiz();window.scrollTo(0,0);
 }
 function openWrongPractice(id){
   const set=setById(id);if(!set)return;
@@ -279,7 +281,8 @@ function advance(){
     if(practiceSession){openReview(set.id);return;}
     s.phase='done';s.passes++;s.best=set.questions.length;s.memeId=null;persist();trackEvent('Quiz Set Completed',{set:set.id,failures:s.failures,passes:s.passes});playSound('celebrate');launchConfetti();renderSuccess(set);window.scrollTo(0,0);return;
   }
-  s.index++;s.selected=null;s.phase='question';s.memeId=null;if(!practiceSession)persist();renderQuiz();window.scrollTo(0,0);
+  if(practiceSession){openPractice(set.id,s.index+1);return;}
+  s.index++;s.selected=null;s.phase='question';s.memeId=null;persist();renderQuiz();window.scrollTo(0,0);
 }
 function renderWrongSuccess(set,session){
   app.classList.remove('quiz-active');
